@@ -7,6 +7,7 @@
 #include <chrono>
 #include <array>
 #include <climits>
+#include <stdexcept>
 
 enum GuessResult {
     DOES_NOT_EXIST = 0,
@@ -63,11 +64,14 @@ FiveLetterWord (*Strategy)(const std::vector<FiveLetterWord>&, const std::vector
 typedef FiveLetterWord WordHint;
 
 WordHint from_hint(std::string hint) {
+    if(hint.size() != 5) throw std::runtime_error("hint is not 5 characters: '"+hint+"'");
+
     WordHint res;
     for(int i = 0; i<5; i++) {
         if(hint[i] == 'x' || hint[i] == 'X') res[i] = DOES_NOT_EXIST;
-        if(hint[i] == 'y' || hint[i] == 'Y') res[i] = EXISTS_IN_DIFFERENT_SPOT;
-        if(hint[i] == 'g' || hint[i] == 'G') res[i] = CORRECT;
+        else if(hint[i] == 'y' || hint[i] == 'Y') res[i] = EXISTS_IN_DIFFERENT_SPOT;
+        else if(hint[i] == 'g' || hint[i] == 'G') res[i] = CORRECT;
+        else throw std::runtime_error("invalid character in hint: '"+hint+"'");
     }
     return res;
 }
@@ -182,7 +186,7 @@ FiveLetterWord BestGuess_Simple(const std::vector<FiveLetterWord>& possible_gues
 FiveLetterWord BestGuess_Complex(const std::vector<FiveLetterWord>& possible_guesses, const std::vector<FiveLetterWord>& possible_solutions, bool show_progress = true) {
     constexpr int nthreads = 16;
     std::array<int, nthreads> best_average_score;
-    std::array<int, nthreads> best_average_index;
+    std::array<int, nthreads> best_average_index = {};
     for(int i = 0; i<nthreads; i++) {
         best_average_score[i] = INT_MAX;
     }
@@ -333,7 +337,8 @@ std::vector<FiveLetterWord> LoadWordList(std::string filename) {
     std::ifstream file(filename);
     std::string str;
     while(std::getline(file, str)) {
-        if(str[str.length()-1] == '\r') str.erase(str.length()-1);
+        if(!str.empty() && str.back() == '\r') str.pop_back();
+        if(str.empty()) continue;
         for(auto& c: str) c = toupper(c);
         res.push_back(str);
     }
@@ -365,12 +370,13 @@ void WordleBot(bool recompute_initial_guess = false) {
         std::string hintstr;
         std::cin >> hintstr;
 
-        if(hintstr.size() != 5) {
-            std::cout << "error in hint, aborting" << std::endl;
+        WordHint hint;
+        try {
+            hint = from_hint(hintstr);
+        } catch(const std::runtime_error& error) {
+            std::cout << "error in hint, aborting: " << error.what() << std::endl;
             break;
         }
-
-        WordHint hint = from_hint(hintstr);
         possible_words = FilterWordList(hint, guess, possible_words);
 
         if(possible_words.size() == 0) {
